@@ -1,12 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"flag"
-	"fmt"
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/For-ACGN/Go-HFS"
 )
 
 var (
@@ -21,33 +21,18 @@ func init() {
 }
 
 func main() {
-	server := http.Server{
-		Addr:              addr,
-		ReadHeaderTimeout: time.Minute,
-		IdleTimeout:       time.Minute,
-	}
-	fileServer := http.FileServer(http.Dir(dir))
-	handlerFn := func(w http.ResponseWriter, r *http.Request) {
-		dumpRequest(r)
-		r.Header.Del("If-Modified-Since") // prevent incorrect cache
-		fileServer.ServeHTTP(w, r)
-	}
-	serveMux := http.NewServeMux()
-	serveMux.HandleFunc("/", handlerFn)
-	server.Handler = serveMux
-	err := server.ListenAndServe()
+	handler, err := hfs.NewHandler("/", dir)
 	if err != nil {
 		log.Fatalln(err)
 	}
-}
-
-func dumpRequest(r *http.Request) {
-	buf := bytes.NewBuffer(make([]byte, 0, 1024))
-	_, _ = fmt.Fprintf(buf, "Remote: %s\n", r.RemoteAddr)
-	_, _ = fmt.Fprintf(buf, "%s %s %s", r.Method, r.RequestURI, r.Proto)
-	_, _ = fmt.Fprintf(buf, "\nHost: %s", r.Host)
-	for k, v := range r.Header {
-		_, _ = fmt.Fprintf(buf, "\n%s: %s", k, v[0])
+	server := http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: time.Minute,
+		IdleTimeout:       time.Minute,
 	}
-	log.Printf("[handle request]\n%s\n\n", buf)
+	err = server.ListenAndServe()
+	if err != nil {
+		log.Fatalln(err)
+	}
 }
