@@ -3,6 +3,7 @@ package hfs
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -20,6 +21,13 @@ var index []byte
 
 type handler struct {
 	dir string
+}
+
+type dirEntry struct {
+	IsDir   bool   `json:"is_dir"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	ModTime int64  `json:"mod_time"`
 }
 
 // NewHandler is used to create an HTTP file system handler.
@@ -51,9 +59,34 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	dumpRequest(r)
-	// query := r.URL.Query()
-	// path := sanitizeDir(query.Get("path"))
+	query := r.URL.Query()
+	path := sanitizeDir(query.Get("path"))
 
+	entry, err := os.ReadDir(filepath.Join(h.dir, path))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	list := make([]*dirEntry, 0, len(entry))
+	for _, e := range entry {
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		list = append(list, &dirEntry{
+			IsDir:   e.IsDir(),
+			Name:    e.Name(),
+			Size:    fi.Size(),
+			ModTime: fi.ModTime().Unix(),
+		})
+	}
+	err = json.NewEncoder(w).Encode(list)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	log.Println("list:", path)
 }
 
 func (h *handler) view(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +110,7 @@ func (h *handler) view(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.ServeContent(w, r, path, info.ModTime(), file)
+	log.Println("view:", path)
 }
 
 func (h *handler) download(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +136,7 @@ func (h *handler) download(w http.ResponseWriter, r *http.Request) {
 	cd := fmt.Sprintf("attachment; filename=\"%s\"", filepath.Base(path))
 	w.Header().Set("Content-Disposition", cd)
 	http.ServeContent(w, r, path, info.ModTime(), file)
+	log.Println("download:", path)
 }
 
 func (h *handler) upload(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +171,7 @@ func (h *handler) upload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusOK)
+	log.Println("download:", path)
 }
 
 func (h *handler) rename(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +185,7 @@ func (h *handler) rename(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusOK)
+	log.Println("rename:", oldPath)
 }
 
 func (h *handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -163,7 +198,7 @@ func (h *handler) delete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusOK)
+	log.Println("delete:", path)
 }
 
 func writeError(w http.ResponseWriter, err error) {
