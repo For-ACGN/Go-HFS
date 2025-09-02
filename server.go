@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // just for prevent [import _ "embed"] :)
@@ -49,12 +51,15 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	dumpRequest(r)
+	// query := r.URL.Query()
+	// path := sanitizeDir(query.Get("path"))
+
 }
 
 func (h *handler) view(w http.ResponseWriter, r *http.Request) {
 	dumpRequest(r)
 	query := r.URL.Query()
-	path := query.Get("path")
+	path := sanitizeDir(query.Get("path"))
 
 	file, err := os.Open(filepath.Join(h.dir, path))
 	if err != nil {
@@ -77,7 +82,7 @@ func (h *handler) view(w http.ResponseWriter, r *http.Request) {
 func (h *handler) download(w http.ResponseWriter, r *http.Request) {
 	dumpRequest(r)
 	query := r.URL.Query()
-	path := query.Get("path")
+	path := sanitizeDir(query.Get("path"))
 
 	file, err := os.Open(filepath.Join(h.dir, path))
 	if err != nil {
@@ -101,21 +106,75 @@ func (h *handler) download(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) upload(w http.ResponseWriter, r *http.Request) {
 	dumpRequest(r)
+	if r.Method != http.MethodPost {
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer func() { _ = file.Close() }()
 
+	path := sanitizeDir(r.FormValue("path"))
+	filename := filepath.Base(header.Filename)
+
+	err = os.MkdirAll(filepath.Join(h.dir, path), 0700)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	dst, err := os.Create(filepath.Join(h.dir, path, filename))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer func() { _ = dst.Close() }()
+
+	_, err = io.Copy(dst, file)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 func (h *handler) rename(w http.ResponseWriter, r *http.Request) {
 	dumpRequest(r)
+	query := r.URL.Query()
+	oldPath := sanitizeDir(query.Get("old"))
+	newPath := sanitizeDir(query.Get("new"))
 
+	err := os.Rename(filepath.Join(h.dir, oldPath), filepath.Join(h.dir, newPath))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 func (h *handler) delete(w http.ResponseWriter, r *http.Request) {
 	dumpRequest(r)
+	query := r.URL.Query()
+	path := sanitizeDir(query.Get("path"))
 
+	err := os.Remove(filepath.Join(h.dir, path))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 func writeError(w http.ResponseWriter, err error) {
 	http.Error(w, err.Error(), http.StatusBadRequest)
+}
+
+func sanitizeDir(dir string) string {
+	clean := filepath.Clean(dir)
+	clean = strings.TrimPrefix(clean, "..")
+	clean = strings.TrimLeft(clean, "/\\")
+	return clean
 }
 
 func dumpRequest(r *http.Request) {
