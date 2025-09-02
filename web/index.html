@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>文件管理器</title>
+  <style>
+      :root {
+          --bg: #0b0f14;
+          --panel: #111823;
+          --panel-2: #0e1621;
+          --accent: #3b82f6;
+          --text: #e5edf5;
+          --muted: #93a4b8;
+          --danger: #ef4444;
+          --ok: #22c55e;
+          --warn: #f59e0b;
+          --radius: 16px;
+          --shadow: 0 10px 30px rgba(0,0,0,.25);
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+          margin: 0;
+          background: linear-gradient(180deg, #0a0f15 0%, #0b1220 100%);
+          color: var(--text);
+          font: 14px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      }
+      header {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          padding: 14px 20px;
+          position: sticky;
+          top: 0;
+          z-index: 10;
+          background: rgba(11, 17, 27, .7);
+          backdrop-filter: blur(10px);
+          border-bottom: 1px solid #142033;
+      }
+      .logo {
+          font-weight: 700;
+          letter-spacing: .3px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+      }
+      .logo .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+      .toolbar { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+      .btn {
+          display: inline-flex; align-items: center; gap: 8px; justify-content: center;
+          height: 36px; padding: 0 12px; border: 1px solid #1f2c40; color: var(--text);
+          background: linear-gradient(180deg, #162235, #121a29); border-radius: 12px; box-shadow: var(--shadow);
+          cursor: pointer; text-decoration: none; user-select: none;
+      }
+      .btn:hover { border-color: #294260; box-shadow: 0 12px 28px rgba(0,0,0,.35); transform: translateY(-1px); }
+      .btn.primary { background: linear-gradient(180deg, #2563eb, #1d4ed8); border-color: #2f60f0; }
+      .btn.ghost { background: transparent; }
+      .btn.danger { background: linear-gradient(180deg, #ef4444, #dc2626); border-color: #ef4444; }
+
+      main { max-width: 1200px; margin: 16px auto; padding: 0 16px 40px; }
+
+      .card {
+          background: linear-gradient(180deg, var(--panel), var(--panel-2));
+          border: 1px solid #152235; border-radius: var(--radius); box-shadow: var(--shadow);
+      }
+
+      .breadcrumbs { padding: 12px 16px; border-bottom: 1px solid #152235; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .crumb { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+      .crumb:hover { color: var(--text); }
+      .crumb .sep { opacity: .6; }
+      .path-pill { margin-left: auto; padding: 6px 10px; border-radius: 999px; background: #0b1422; border: 1px solid #19263a; color: #9fb2ca; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+      .actions { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #152235; background: #0c1523; border-radius: 16px 16px 0 0; }
+
+      .table-wrap { overflow: auto; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 12px 14px; border-bottom: 1px solid #16253a; }
+      th { text-align: left; color: #a9bdd6; font-weight: 600; font-size: 13px; position: sticky; top: 69px; background: #0c1523; }
+      tr { transition: background .12s ease; }
+      tr:hover { background: #0e1a2b; }
+      .name-cell { display: flex; gap: 10px; align-items: center; }
+      .name { cursor: pointer; color: #dbe8f7; text-decoration: none; }
+      .name:hover { text-decoration: underline; }
+      .badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid #20324c; color: #9fb2ca; }
+
+      .empty { text-align: center; color: var(--muted); padding: 36px; }
+
+      .dropzone {
+          margin-top: 14px; padding: 18px; border: 2px dashed #294260; border-radius: var(--radius);
+          background: #0c1523; color: #9fb2ca; text-align: center;
+      }
+      .dropzone.dragover { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 3px rgba(59,130,246,.2) inset; }
+
+      .hidden { display: none !important; }
+
+      dialog.modal { border: 1px solid #1d2c45; background: #0b1422; color: var(--text); border-radius: 16px; box-shadow: var(--shadow); padding: 0; }
+      .modal header { position: static; background: #0c1523; border-bottom: 1px solid #152235; border-radius: 16px 16px 0 0; }
+      .modal .body { padding: 16px; }
+      .field { display: grid; gap: 8px; margin-bottom: 14px; }
+      .field label { color: #a9bdd6; font-size: 13px; }
+      input[type="text"] { width: 100%; background: #0a1320; color: var(--text); border: 1px solid #1a2a44; outline: none; border-radius: 12px; height: 38px; padding: 0 12px; }
+
+      @media (max-width: 640px) {
+          th:nth-child(3), td:nth-child(3),
+          th:nth-child(4), td:nth-child(4) { display: none; }
+          .path-pill { display: none; }
+      }
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="dot"></span> 文件管理器</div>
+  <div class="toolbar">
+    <button class="btn" id="btn-up" title="返回上级">⬆️ 上级</button>
+    <button class="btn" id="btn-refresh" title="刷新">🔄 刷新</button>
+    <label class="btn primary" title="上传文件">
+      ⬆️ 上传
+      <input id="file-input" type="file" multiple class="hidden" />
+    </label>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="breadcrumbs" id="breadcrumbs"></div>
+
+    <div class="table-wrap">
+      <table id="file-table" aria-label="文件列表">
+        <thead>
+        <tr>
+          <th style="width: 50%"><button class="btn ghost" id="sort-name" aria-label="按名称排序">名称 ▾</button></th>
+          <th><button class="btn ghost" id="sort-type" aria-label="按类型排序">类型</button></th>
+          <th><button class="btn ghost" id="sort-size" aria-label="按大小排序">大小</button></th>
+          <th><button class="btn ghost" id="sort-mtime" aria-label="按修改时间排序">修改时间</button></th>
+          <th>操作</th>
+        </tr>
+        </thead>
+        <tbody id="tbody">
+        <tr><td colspan="5" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="dropzone" id="dropzone" tabindex="0" aria-label="拖拽文件到此处上传">
+      将文件拖拽到此区域，或点击上方“上传”按钮
+    </div>
+  </section>
+</main>
+
+<!-- 重命名对话框 -->
+<dialog class="modal" id="rename-modal">
+  <header>
+    <div class="logo"><span class="dot"></span> 重命名</div>
+  </header>
+  <div class="body">
+    <form id="rename-form">
+      <div class="field">
+        <label for="new-name">新文件名</label>
+        <input type="text" id="new-name" name="newName" required />
+      </div>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button type="button" class="btn" data-close>取消</button>
+        <button type="submit" class="btn primary">确定</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<template id="row-template">
+  <tr>
+    <td class="name-cell">
+      <span class="badge" data-badge></span>
+      <a class="name" data-name></a>
+    </td>
+    <td data-type></td>
+    <td data-size></td>
+    <td data-mtime></td>
+    <td>
+      <div style="display:flex; gap:6px;">
+        <button class="btn" data-download title="下载">⬇️</button>
+        <button class="btn" data-rename title="重命名">✏️</button>
+        <button class="btn danger" data-delete title="删除">🗑️</button>
+      </div>
+    </td>
+  </tr>
+</template>
+
+<script>
+    // ===================== 配置区（根据你的后端路由调整） =====================
+    const API = {
+        BASE: '', // 例如 '/api'
+        LS: '/api/ls',                 // GET  ?path=<string>
+        DOWNLOAD: '/api/download',     // GET  ?path=<string>
+        UPLOAD: '/api/upload',         // POST multipart form: file(s), path
+        DELETE: '/api/file',           // DELETE ?path=<string>
+        RENAME: '/api/rename',         // POST  JSON { path, newName }
+    };
+
+    // 期望后端返回的目录结构（GET /api/ls?path=/foo）
+    // {
+    //   cwd: "/foo",
+    //   entries: [
+    //     { name: "bar", type: "dir", size: 0,    mtime: 1730456123000 },
+    //     { name: "a.txt", type: "file", size: 42, mtime: 1730456223000 }
+    //   ]
+    // }
+
+    // ===================== 状态 & 工具函数 =====================
+    let state = {
+        path: '/',
+        sort: { key: 'name', dir: 'asc' },
+        data: { cwd: '/', entries: [] },
+        renameTarget: null,
+    };
+
+    const qs = s => document.querySelector(s);
+    const qsa = s => Array.from(document.querySelectorAll(s));
+
+    function joinPath(base, seg) {
+        if (!base.endsWith('/')) base += '/';
+        if (seg.startsWith('/')) seg = seg.slice(1);
+        return normalizePath(base + seg);
+    }
+    function normalizePath(p) {
+        // 清理重复的斜杠和 ..
+        const parts = p.split('/');
+        const stack = [];
+        for (const part of parts) {
+            if (!part || part === '.') continue;
+            if (part === '..') stack.pop(); else stack.push(part);
+        }
+        return '/' + stack.join('/');
+    }
+    function fmtSize(bytes) {
+        if (bytes == null || isNaN(bytes)) return '-';
+        const units = ['B','KB','MB','GB','TB'];
+        let i=0, val=bytes;
+        while (val >= 1024 && i < units.length-1) { val/=1024; i++; }
+        return `${val.toFixed(val < 10 && i>0 ? 1 : 0)} ${units[i]}`;
+    }
+    function fmtTime(ms) {
+        if (!ms) return '-';
+        const d = new Date(ms);
+        return d.toLocaleString();
+    }
+
+    // ===================== 渲染 =====================
+    async function load(path = state.path) {
+        const url = new URL(API.LS, location.origin);
+        url.searchParams.set('path', path);
+        const res = await fetch(url, { method: 'GET' });
+        if (!res.ok) throw new Error('读取目录失败');
+        const json = await res.json();
+        state.data = json;
+        state.path = json.cwd || path;
+        render();
+    }
+
+    function render() {
+        renderBreadcrumbs();
+        renderTable();
+    }
+
+    function renderBreadcrumbs() {
+        const container = qs('#breadcrumbs');
+        container.innerHTML = '';
+        const parts = normalizePath(state.path).split('/').filter(Boolean);
+        const segs = ['']; // 根
+        for (const p of parts) segs.push(segs[segs.length-1] + '/' + p);
+
+        const home = document.createElement('a');
+        home.href = '#'; home.className = 'crumb'; home.textContent = '根目录';
+        home.addEventListener('click', e => { e.preventDefault(); goto('/'); });
+        container.appendChild(home);
+
+        parts.forEach((p, i) => {
+            const sep = document.createElement('span'); sep.className = 'crumb sep'; sep.textContent = '›';
+            container.appendChild(sep);
+            const a = document.createElement('a'); a.href = '#'; a.className = 'crumb'; a.textContent = p;
+            a.addEventListener('click', e => { e.preventDefault(); goto(segs[i+1]); });
+            container.appendChild(a);
+        });
+
+        const pill = document.createElement('div');
+        pill.className = 'path-pill'; pill.textContent = state.path || '/';
+        container.appendChild(pill);
+    }
+
+    function sortEntries(entries) {
+        const { key, dir } = state.sort;
+        const asc = dir === 'asc' ? 1 : -1;
+        const cmp = (a,b) => {
+            // 目录优先
+            if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+            switch (key) {
+                case 'name': return a.name.localeCompare(b.name, 'zh-CN') * asc;
+                case 'type': return a.type.localeCompare(b.type) * asc;
+                case 'size': return ((a.size||0) - (b.size||0)) * asc;
+                case 'mtime': return ((a.mtime||0) - (b.mtime||0)) * asc;
+                default: return 0;
+            }
+        };
+        return entries.slice().sort(cmp);
+    }
+
+    function renderTable() {
+        const tbody = qs('#tbody');
+        const entries = sortEntries(state.data.entries || []);
+        tbody.innerHTML = '';
+        if (!entries.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td'); td.colSpan = 5; td.className = 'empty';
+            td.textContent = '空目录'; tr.appendChild(td); tbody.appendChild(tr); return;
+        }
+        const tpl = qs('#row-template');
+        for (const item of entries) {
+            const row = tpl.content.cloneNode(true);
+            const badge = row.querySelector('[data-badge]');
+            const nameEl = row.querySelector('[data-name]');
+            const typeEl = row.querySelector('[data-type]');
+            const sizeEl = row.querySelector('[data-size]');
+            const mtimeEl = row.querySelector('[data-mtime]');
+            const btnDl = row.querySelector('[data-download]');
+            const btnRn = row.querySelector('[data-rename]');
+            const btnRm = row.querySelector('[data-delete]');
+
+            badge.textContent = item.type === 'dir' ? '目录' : '文件';
+            nameEl.textContent = item.name;
+            nameEl.href = '#';
+            typeEl.textContent = item.type;
+            sizeEl.textContent = item.type === 'file' ? fmtSize(item.size) : '-';
+            mtimeEl.textContent = fmtTime(item.mtime);
+
+            if (item.type === 'dir') {
+                btnDl.disabled = true; btnDl.title = '目录不可下载';
+                nameEl.addEventListener('click', (e) => { e.preventDefault(); goto(joinPath(state.path, item.name)); });
+            } else {
+                nameEl.addEventListener('click', (e) => { e.preventDefault(); download(joinPath(state.path, item.name)); });
+                btnDl.addEventListener('click', () => download(joinPath(state.path, item.name)));
+            }
+            btnRn.addEventListener('click', () => openRename(joinPath(state.path, item.name), item.name));
+            btnRm.addEventListener('click', () => del(joinPath(state.path, item.name)));
+
+            tbody.appendChild(row);
+        }
+    }
+
+    // ===================== 交互逻辑 =====================
+    async function goto(path) {
+        await load(path);
+    }
+
+    async function download(path) {
+        const url = new URL(API.DOWNLOAD, location.origin);
+        url.searchParams.set('path', path);
+        // 直接创建隐藏 a 标签触发下载
+        const a = document.createElement('a');
+        a.href = url.toString();
+        a.download = '';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
+    async function del(path) {
+        if (!confirm(`确定删除：${path} ？`)) return;
+        const url = new URL(API.DELETE, location.origin);
+        url.searchParams.set('path', path);
+        const res = await fetch(url, { method: 'DELETE' });
+        if (!res.ok) { alert('删除失败'); return; }
+        await load();
+    }
+
+    function openRename(path, name) {
+        state.renameTarget = { path };
+        qs('#new-name').value = name;
+        qs('#rename-modal').showModal();
+    }
+
+    async function rename(path, newName) {
+        const res = await fetch(API.RENAME, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path, newName })
+        });
+        if (!res.ok) { alert('重命名失败'); return; }
+        await load();
+    }
+
+    async function uploadFiles(files) {
+        if (!files || !files.length) return;
+        const form = new FormData();
+        for (const f of files) form.append('file', f);
+        form.append('path', state.path);
+        const res = await fetch(API.UPLOAD, { method: 'POST', body: form });
+        if (!res.ok) { alert('上传失败'); return; }
+        await load();
+    }
+
+    // ===================== 事件绑定 =====================
+    window.addEventListener('DOMContentLoaded', () => {
+        // 排序按钮
+        const sorts = [
+            ['#sort-name', 'name'],
+            ['#sort-type', 'type'],
+            ['#sort-size', 'size'],
+            ['#sort-mtime', 'mtime'],
+        ];
+        for (const [sel, key] of sorts) {
+            qs(sel).addEventListener('click', () => {
+                if (state.sort.key === key) {
+                    state.sort.dir = state.sort.dir === 'asc' ? 'desc' : 'asc';
+                } else {
+                    state.sort.key = key; state.sort.dir = 'asc';
+                }
+                // 更新按钮指示
+                sorts.forEach(([s]) => qs(s).textContent = qs(s).textContent.replace(' ▾','').replace(' ▴',''));
+                const btn = qs(sel);
+                btn.textContent = btn.textContent + (state.sort.dir === 'asc' ? ' ▾' : ' ▴');
+                renderTable();
+            });
+        }
+
+        // 工具栏
+        qs('#btn-up').addEventListener('click', () => {
+            const parts = normalizePath(state.path).split('/').filter(Boolean);
+            parts.pop();
+            goto(parts.length ? ('/' + parts.join('/')) : '/');
+        });
+        qs('#btn-refresh').addEventListener('click', () => load());
+
+        // 上传
+        qs('#file-input').addEventListener('change', (e) => uploadFiles(e.target.files));
+
+        // 拖拽上传
+        const dz = qs('#dropzone');
+        ;['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('dragover'); }));
+        ;['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('dragover'); }));
+        dz.addEventListener('drop', (e) => {
+            const files = e.dataTransfer.files;
+            uploadFiles(files);
+        });
+
+        // 重命名对话框
+        qs('#rename-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const newName = qs('#new-name').value.trim();
+            if (!newName) return;
+            rename(state.renameTarget.path, newName);
+            qs('#rename-modal').close();
+        });
+        qsa('[data-close]').forEach(btn => btn.addEventListener('click', () => qs('#rename-modal').close()));
+
+        // 初始加载
+        load('/').catch(err => {
+            console.error(err);
+            qs('#tbody').innerHTML = `<tr><td colspan="5" class="empty">加载失败：${err.message}</td></tr>`;
+        });
+    });
+</script>
+</body>
+</html>
